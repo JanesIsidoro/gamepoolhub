@@ -1,0 +1,6 @@
+{
+  "name": "Game Pool Hub",
+  "description": "Party Game Curator where partygoers scan a QR code to vote on games in real-time and automatically launch the crowd favorite winner.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
