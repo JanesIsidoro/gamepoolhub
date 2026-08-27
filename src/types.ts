@@ -1,9 +1,9 @@
-export type GameCategory = 
+export type GameCategory =
   | 'All'
-  | 'Strategy & Defense'
+  | 'Party & Trivia'
   | 'Racing & Speed'
-  | 'Arcade & Runner'
-  | 'Casual & Reflex'
+  | 'Party & Racing'
+  | 'Party & Reflex'
   | 'Geo & Trivia'
   | 'Simulation & Custom'
   | 'Tech & Quiz'
