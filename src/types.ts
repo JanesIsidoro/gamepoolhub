@@ -65,5 +65,12 @@ export interface PartySession {
   voters: PartyVoteRecord[];
   winnerGameId?: string | null;
   selectedCandidates?: string[]; // candidate game IDs
+  winnerJoinUrl?: string | null; // join URL relayed back from the winning game after handoff
   createdAt: number;
+}
+
+export interface GamePoolHubRoomReadyMessage {
+  type: 'GAMEPOOLHUB_ROOM_CREATED';
+  roomCode: string;
+  joinUrl: string;
 }

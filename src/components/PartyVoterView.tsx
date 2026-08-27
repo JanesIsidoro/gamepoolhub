@@ -1,26 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import {
-  Sparkles,
   Flame,
   Check,
   Trophy,
-  Users,
-  Timer,
   Gamepad2,
   ExternalLink,
-  ChevronRight,
   User,
-  Star,
-  RefreshCw,
   Zap
 } from 'lucide-react';
 import { Game, PartySession } from '../types';
 import { GameIcon } from './GameIcon';
 import {
-  getPartySession,
+  joinPartyRoom,
   submitPartyVote,
-  subscribeToPartyUpdates
+  subscribeToPartyUpdates,
+  subscribeToNavigateToGame
 } from '../utils/partySync';
 
 interface PartyVoterViewProps {
@@ -52,20 +47,29 @@ export const PartyVoterView: React.FC<PartyVoterViewProps> = ({
   });
   const [voteSubmitted, setVoteSubmitted] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [roomNotFound, setRoomNotFound] = useState(false);
+  const [navigateFallbackVisible, setNavigateFallbackVisible] = useState(false);
 
-  // Fetch session & sync in real-time
+  // Join the room and subscribe to real-time updates (works across separate devices)
   useEffect(() => {
-    const existing = getPartySession(roomCode);
-    if (existing) {
-      setSession(existing);
-      const myRecord = existing.voters.find((v) => v.voterId === voterId);
-      if (myRecord) {
-        setSelectedGameId(myRecord.gameId);
-        setVoteSubmitted(true);
-      }
-    }
+    let cancelled = false;
 
-    const unsubscribe = subscribeToPartyUpdates(roomCode, (updated) => {
+    joinPartyRoom(roomCode, voterId, voterName || undefined).then((res) => {
+      if (cancelled) return;
+      if (res.ok && res.session) {
+        setSession(res.session);
+        const myRecord = res.session.voters.find((v) => v.voterId === voterId);
+        if (myRecord) {
+          setSelectedGameId(myRecord.gameId);
+          setVoteSubmitted(true);
+        }
+      } else {
+        setRoomNotFound(true);
+      }
+    });
+
+    const unsubscribeUpdates = subscribeToPartyUpdates(roomCode, (updated) => {
+      setRoomNotFound(false);
       setSession(updated);
       const myRecord = updated.voters.find((v) => v.voterId === voterId);
       if (myRecord) {
@@ -73,17 +77,27 @@ export const PartyVoterView: React.FC<PartyVoterViewProps> = ({
       }
     });
 
-    // Also poll every 2 seconds as backup
-    const interval = setInterval(() => {
-      const polled = getPartySession(roomCode);
-      if (polled) setSession(polled);
-    }, 2000);
+    const unsubscribeNavigate = subscribeToNavigateToGame(roomCode, (joinUrl) => {
+      window.location.href = joinUrl;
+    });
 
     return () => {
-      unsubscribe();
-      clearInterval(interval);
+      cancelled = true;
+      unsubscribeUpdates();
+      unsubscribeNavigate();
     };
   }, [roomCode, voterId]);
+
+  // Fallback: if the automatic redirect hasn't arrived a while after voting concluded
+  // (host's popup still waking up, or a custom game with no handoff support), reveal a manual link.
+  useEffect(() => {
+    if (session?.status !== 'concluded') {
+      setNavigateFallbackVisible(false);
+      return;
+    }
+    const t = setTimeout(() => setNavigateFallbackVisible(true), 15000);
+    return () => clearTimeout(t);
+  }, [session?.status]);
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,11 +107,11 @@ export const PartyVoterView: React.FC<PartyVoterViewProps> = ({
     setIsNameConfirmed(true);
   };
 
-  const handleVoteForGame = (gameId: string) => {
+  const handleVoteForGame = async (gameId: string) => {
     const finalName = voterName.trim() || `Player ${Math.floor(100 + Math.random() * 900)}`;
     setSelectedGameId(gameId);
 
-    const result = submitPartyVote(roomCode, voterId, finalName, gameId);
+    const result = await submitPartyVote(roomCode, voterId, finalName, gameId);
     if (result.success && result.session) {
       setSession(result.session);
       setVoteSubmitted(true);
@@ -118,10 +132,12 @@ export const PartyVoterView: React.FC<PartyVoterViewProps> = ({
           <Gamepad2 className="w-10 h-10 text-cyan-400 animate-spin" />
         </div>
         <h2 className="text-xl font-bold font-display uppercase tracking-tight">
-          Connecting to Party Room #{roomCode}...
+          {roomNotFound ? 'Room Not Found' : `Connecting to Party Room #${roomCode}...`}
         </h2>
         <p className="text-xs text-slate-400 mt-2 max-w-sm">
-          If room not found, ask host to keep QR code modal open on main screen.
+          {roomNotFound
+            ? 'This room may have expired. Ask the host to start a new party vote and rescan the QR code.'
+            : 'If this takes a while, ask the host to keep the QR code screen open on the main screen.'}
         </p>
         <button
           onClick={onExitVoterView}
@@ -255,17 +271,21 @@ export const PartyVoterView: React.FC<PartyVoterViewProps> = ({
               {winnerGame.title}
             </h3>
             <p className="text-xs text-slate-300">
-              Look up at the main screen! The host is launching {winnerGame.title} now.
+              {navigateFallbackVisible
+                ? "Taking a little longer than usual — tap below if you weren't sent automatically."
+                : "Hang tight — you'll be dropped straight into the lobby, no scanning needed!"}
             </p>
-            <a
-              href={winnerGame.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 mt-2 px-4 py-2 rounded-xl bg-amber-400 text-black text-xs font-black uppercase tracking-wider"
-            >
-              <span>Play on this phone</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+            {navigateFallbackVisible && (
+              <a
+                href={winnerGame.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 mt-2 px-4 py-2 rounded-xl bg-amber-400 text-black text-xs font-black uppercase tracking-wider"
+              >
+                <span>Play on this phone</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
         )}
 

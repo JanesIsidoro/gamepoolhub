@@ -16,16 +16,11 @@ import {
   Flame,
   Volume2,
   VolumeX,
-  Share2,
   Smartphone
 } from 'lucide-react';
 import { Game, PartySession } from '../types';
 import { GameIcon } from './GameIcon';
-import {
-  savePartySession,
-  getPartySession,
-  subscribeToPartyUpdates
-} from '../utils/partySync';
+import { subscribeToPartyUpdates, concludePartyVote } from '../utils/partySync';
 
 interface PartyQRCodeModalProps {
   isOpen: boolean;
@@ -49,7 +44,7 @@ export const PartyQRCodeModal: React.FC<PartyQRCodeModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const prevStatusRef = useRef<PartySession['status'] | undefined>(undefined);
 
   const roomCode = currentSession?.roomCode || '';
   const voteUrl = typeof window !== 'undefined'
@@ -72,7 +67,7 @@ export const PartyQRCodeModal: React.FC<PartyQRCodeModalProps> = ({
     }
   }, [voteUrl]);
 
-  // Subscribe to real-time votes & updates
+  // Subscribe to real-time votes & updates (server-authoritative, works across devices)
   useEffect(() => {
     if (!roomCode || !isOpen) return;
 
@@ -105,81 +100,25 @@ export const PartyQRCodeModal: React.FC<PartyQRCodeModalProps> = ({
     };
   }, [roomCode, isOpen, soundEnabled, currentSession?.voters.length, onUpdateSession]);
 
-  // Countdown timer logic
+  // Fire confetti exactly once whenever the room transitions into "concluded",
+  // whichever side concluded it (server auto-conclude on timer, or a manual click here).
   useEffect(() => {
-    if (!isOpen || !currentSession || currentSession.status !== 'voting') {
-      if (timerRef.current) clearInterval(timerRef.current);
-      return;
+    if (currentSession?.status === 'concluded' && prevStatusRef.current !== 'concluded') {
+      confetti({
+        particleCount: 120,
+        spread: 80,
+        origin: { y: 0.6 }
+      });
     }
+    prevStatusRef.current = currentSession?.status;
+  }, [currentSession?.status]);
 
-    timerRef.current = setInterval(() => {
-      const active = getPartySession(currentSession.roomCode);
-      if (!active || active.status !== 'voting') return;
-
-      if (active.timerSeconds > 1) {
-        const updated = {
-          ...active,
-          timerSeconds: active.timerSeconds - 1
-        };
-        savePartySession(updated);
-        onUpdateSession(updated);
-      } else {
-        // Conclude voting automatically when timer runs out!
-        handleConcludeVoting(active);
-      }
-    }, 1000);
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [isOpen, currentSession?.status, currentSession?.roomCode]);
-
-  // Calculate winner game
-  const calculateWinner = (session: PartySession): Game | null => {
-    const candidateGames = session.selectedCandidates && session.selectedCandidates.length > 0
-      ? games.filter((g) => session.selectedCandidates?.includes(g.id))
-      : games;
-
-    let maxVotes = -1;
-    let topGameId: string | null = null;
-
-    // Check all candidates
-    candidateGames.forEach((g) => {
-      const voteCount = session.votes[g.id] || 0;
-      if (voteCount > maxVotes) {
-        maxVotes = voteCount;
-        topGameId = g.id;
-      }
-    });
-
-    if (!topGameId && candidateGames.length > 0) {
-      topGameId = candidateGames[0].id;
+  const handleConcludeVoting = async () => {
+    if (!currentSession) return;
+    const updated = await concludePartyVote(currentSession.roomCode);
+    if (updated) {
+      onUpdateSession(updated);
     }
-
-    return games.find((g) => g.id === topGameId) || games[0] || null;
-  };
-
-  const handleConcludeVoting = (sessionToConclude?: PartySession) => {
-    const target = sessionToConclude || currentSession;
-    if (!target) return;
-
-    const winner = calculateWinner(target);
-    const updated: PartySession = {
-      ...target,
-      status: 'concluded',
-      timerSeconds: 0,
-      winnerGameId: winner ? winner.id : null
-    };
-
-    savePartySession(updated);
-    onUpdateSession(updated);
-
-    // Fire winning party celebration confetti!
-    confetti({
-      particleCount: 120,
-      spread: 80,
-      origin: { y: 0.6 }
-    });
   };
 
   const handleCopy = async () => {
@@ -505,7 +444,7 @@ export const PartyQRCodeModal: React.FC<PartyQRCodeModalProps> = ({
                     {winnerGame.title}
                   </h3>
                   <p className="text-xs text-slate-300 mt-0.5">
-                    Won with {currentSession.votes[winnerGame.id] || 0} votes! Ready to launch on main screen.
+                    Won with {currentSession.votes[winnerGame.id] || 0} votes! Launch it and everyone's phone will join the lobby automatically — no new QR scan.
                   </p>
                 </div>
               </div>

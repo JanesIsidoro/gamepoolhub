@@ -1,55 +1,40 @@
-import { PartySession, PartyVoteRecord } from '../types';
+import { io, Socket } from 'socket.io-client';
+import { PartySession } from '../types';
 
-const PARTY_CHANNEL_NAME = 'party_game_curator_broadcast_v1';
-const SESSION_STORAGE_PREFIX = 'party_session_';
+let socket: Socket | null = null;
 
-// BroadcastChannel for instant cross-tab / device sync in same origin
-let broadcastChannel: BroadcastChannel | null = null;
-try {
-  if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-    broadcastChannel = new BroadcastChannel(PARTY_CHANNEL_NAME);
+function getSocket(): Socket {
+  if (!socket) {
+    socket = io({ autoConnect: true });
   }
-} catch {
-  // BroadcastChannel unavailable
+  return socket;
 }
 
-export function generateRoomCode(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let result = '';
-  for (let i = 0; i < 4; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return result;
+export function createPartyRoom(candidateGameIds?: string[]): Promise<PartySession> {
+  return new Promise((resolve, reject) => {
+    getSocket().emit(
+      'host:createRoom',
+      { candidateGameIds },
+      (res: { session?: PartySession }) => {
+        if (res?.session) resolve(res.session);
+        else reject(new Error('Failed to create party room'));
+      }
+    );
+  });
 }
 
-export function savePartySession(session: PartySession) {
-  try {
-    const key = `${SESSION_STORAGE_PREFIX}${session.roomCode}`;
-    localStorage.setItem(key, JSON.stringify(session));
-    localStorage.setItem('party_active_room_code', session.roomCode);
-
-    if (broadcastChannel) {
-      broadcastChannel.postMessage({
-        type: 'SESSION_UPDATED',
-        roomCode: session.roomCode,
-        session
-      });
-    }
-  } catch (err) {
-    console.error('Failed to save party session:', err);
-  }
-}
-
-export function getPartySession(roomCode: string): PartySession | null {
-  try {
-    const key = `${SESSION_STORAGE_PREFIX}${roomCode.toUpperCase()}`;
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw) as PartySession;
-  } catch (err) {
-    console.error('Failed to get party session:', err);
-    return null;
-  }
+export function joinPartyRoom(
+  roomCode: string,
+  voterId: string,
+  voterName?: string
+): Promise<{ ok: boolean; session?: PartySession }> {
+  return new Promise((resolve) => {
+    getSocket().emit(
+      'voter:join',
+      { roomCode: roomCode.toUpperCase(), voterId, voterName },
+      (res: { ok: boolean; session?: PartySession }) => resolve(res)
+    );
+  });
 }
 
 export function submitPartyVote(
@@ -57,77 +42,58 @@ export function submitPartyVote(
   voterId: string,
   voterName: string,
   gameId: string
-): { success: boolean; session?: PartySession; message?: string } {
-  const session = getPartySession(roomCode);
-  if (!session) {
-    return { success: false, message: 'Room not found or expired' };
-  }
+): Promise<{ success: boolean; session?: PartySession; message?: string }> {
+  return new Promise((resolve) => {
+    getSocket().emit(
+      'voter:submitVote',
+      { roomCode: roomCode.toUpperCase(), voterId, voterName, gameId },
+      (res: { success: boolean; session?: PartySession; message?: string }) => resolve(res)
+    );
+  });
+}
 
-  if (session.status !== 'voting') {
-    return { success: false, message: 'Voting is currently closed for this room' };
-  }
+export function concludePartyVote(roomCode: string): Promise<PartySession | undefined> {
+  return new Promise((resolve) => {
+    getSocket().emit(
+      'host:concludeVote',
+      { roomCode },
+      (res: { session?: PartySession }) => resolve(res?.session)
+    );
+  });
+}
 
-  // Remove previous vote from this voter if any
-  const existingVoterIndex = session.voters.findIndex((v) => v.voterId === voterId);
-  const oldGameId = existingVoterIndex >= 0 ? session.voters[existingVoterIndex].gameId : null;
-
-  if (oldGameId && session.votes[oldGameId]) {
-    session.votes[oldGameId] = Math.max(0, session.votes[oldGameId] - 1);
-  }
-
-  // Add/update new vote
-  session.votes[gameId] = (session.votes[gameId] || 0) + 1;
-
-  const newRecord: PartyVoteRecord = {
-    voterId,
-    voterName: voterName || 'Anonymous Gamer',
-    gameId,
-    timestamp: Date.now()
-  };
-
-  if (existingVoterIndex >= 0) {
-    session.voters[existingVoterIndex] = newRecord;
-  } else {
-    session.voters.push(newRecord);
-  }
-
-  savePartySession(session);
-
-  return { success: true, session };
+export function relayRoomReady(roomCode: string, joinUrl: string): void {
+  getSocket().emit('host:relayRoomReady', { roomCode, joinUrl });
 }
 
 export function subscribeToPartyUpdates(
   roomCode: string,
   callback: (session: PartySession) => void
 ): () => void {
-  const handler = (event: MessageEvent) => {
-    if (event.data?.type === 'SESSION_UPDATED' && event.data?.roomCode === roomCode) {
-      callback(event.data.session);
+  const s = getSocket();
+  const handler = (payload: { session: PartySession }) => {
+    if (payload?.session?.roomCode === roomCode) {
+      callback(payload.session);
     }
   };
-
-  if (broadcastChannel) {
-    broadcastChannel.addEventListener('message', handler);
-  }
-
-  // Also listen to storage events for cross-window syncing
-  const storageHandler = (e: StorageEvent) => {
-    if (e.key === `${SESSION_STORAGE_PREFIX}${roomCode}` && e.newValue) {
-      try {
-        const parsed = JSON.parse(e.newValue);
-        callback(parsed);
-      } catch {
-        // ignore
-      }
-    }
-  };
-
-  window.addEventListener('storage', storageHandler);
-
+  s.on('session:update', handler);
   return () => {
-    if (broadcastChannel) {
-      broadcastChannel.removeEventListener('message', handler);
+    s.off('session:update', handler);
+  };
+}
+
+export function subscribeToNavigateToGame(
+  roomCode: string,
+  callback: (joinUrl: string) => void
+): () => void {
+  const s = getSocket();
+  const handler = (payload: { roomCode: string; joinUrl: string }) => {
+    if (payload?.roomCode === roomCode) {
+      callback(payload.joinUrl);
     }
-    window.removeEventListener('storage', storageHandler);
+  };
+  s.on('navigateToGame', handler);
+  return () => {
+    s.off('navigateToGame', handler);
   };
 }

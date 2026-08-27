@@ -14,16 +14,14 @@ import { GameDetailsModal } from './components/GameDetailsModal';
 import { PreLaunchVoteModal } from './components/PreLaunchVoteModal';
 import { PartyQRCodeModal } from './components/PartyQRCodeModal';
 import { PartyVoterView } from './components/PartyVoterView';
+import { PartyCandidatePickerModal } from './components/PartyCandidatePickerModal';
 import { AddGameModal } from './components/AddGameModal';
 import { HostingInfoModal } from './components/HostingInfoModal';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import { INITIAL_GAMES } from './data/defaultGames';
 import { Game, SortOption, ViewLayout, PartySession } from './types';
-import {
-  generateRoomCode,
-  savePartySession,
-  getPartySession
-} from './utils/partySync';
+import { createPartyRoom, relayRoomReady } from './utils/partySync';
+import { pingGamesAwake } from './utils/wakeGames';
 import {
   Gamepad2,
   Sparkles,
@@ -132,8 +130,10 @@ export default function App() {
 
   // Party QR Voting Session State
   const [isPartyVoteOpen, setIsPartyVoteOpen] = useState(false);
+  const [isCandidatePickerOpen, setIsCandidatePickerOpen] = useState(false);
   const [partySession, setPartySession] = useState<PartySession | null>(null);
   const [activeVoterRoomCode, setActiveVoterRoomCode] = useState<string | null>(null);
+  const [lastCandidateIds, setLastCandidateIds] = useState<string[]>([]);
 
   // Detect ?room=XXXX&view=voter in URL on initial load
   useEffect(() => {
@@ -149,63 +149,86 @@ export default function App() {
     }
   }, []);
 
-  // Initialize or resume party room session
+  // Wake up every hibernating Render free-tier game the moment the hub loads,
+  // so they're already warming up well before any vote concludes.
+  useEffect(() => {
+    pingGamesAwake(games);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Host clicks "PARTY QR VOTE" — pick candidate games before opening the room
   const handleOpenPartyVote = () => {
-    const activeCode = localStorage.getItem('party_active_room_code');
-    let session = activeCode ? getPartySession(activeCode) : null;
+    setIsCandidatePickerOpen(true);
+  };
 
-    if (!session || session.status === 'launched') {
-      const newRoomCode = generateRoomCode();
-      const initialSession: PartySession = {
-        roomId: 'room_' + Date.now(),
-        roomCode: newRoomCode,
-        hostName: 'Arcade Host',
-        status: 'voting',
-        timerSeconds: 45,
-        timerTotal: 45,
-        votes: {},
-        voters: [],
-        createdAt: Date.now()
-      };
-      savePartySession(initialSession);
-      session = initialSession;
+  const startPartyRoom = async (candidateGameIds: string[]) => {
+    setIsCandidatePickerOpen(false);
+    setLastCandidateIds(candidateGameIds);
+
+    const candidateGames = candidateGameIds.length
+      ? games.filter((g) => candidateGameIds.includes(g.id))
+      : games;
+    pingGamesAwake(candidateGames);
+
+    try {
+      const session = await createPartyRoom(candidateGameIds.length ? candidateGameIds : undefined);
+      setPartySession(session);
+      setIsPartyVoteOpen(true);
+      addToast('success', 'New Party Room Created!', `Share Room Code #${session.roomCode} or scan QR!`);
+    } catch {
+      addToast('warning', 'Connection Error', 'Could not create the party room. Check your connection and try again.');
     }
+  };
 
-    setPartySession(session);
-    setIsPartyVoteOpen(true);
+  const handleConfirmCandidates = (candidateGameIds: string[]) => {
+    startPartyRoom(candidateGameIds);
   };
 
   const handleNewPartySession = () => {
-    const newRoomCode = generateRoomCode();
-    const newSession: PartySession = {
-      roomId: 'room_' + Date.now(),
-      roomCode: newRoomCode,
-      hostName: 'Arcade Host',
-      status: 'voting',
-      timerSeconds: 45,
-      timerTotal: 45,
-      votes: {},
-      voters: [],
-      createdAt: Date.now()
-    };
-    savePartySession(newSession);
-    setPartySession(newSession);
-    addToast('success', 'New Party Room Created!', `Share Room Code #${newRoomCode} or scan QR!`);
+    startPartyRoom(lastCandidateIds);
   };
 
   const handleLaunchPartyWinner = (winnerGame: Game) => {
     setIsPartyVoteOpen(false);
-    if (partySession) {
-      const launchedSession: PartySession = {
-        ...partySession,
-        status: 'launched',
-        winnerGameId: winnerGame.id
-      };
-      savePartySession(launchedSession);
-      setPartySession(launchedSession);
+
+    const hubOrigin = window.location.origin;
+    const launchUrl = new URL(winnerGame.url);
+    launchUrl.searchParams.set('hubOrigin', hubOrigin);
+
+    // window.open must be the first synchronous statement in this handler —
+    // if anything async runs before it, popup blockers may reject it even
+    // though it originated from a real click.
+    const popup = window.open(launchUrl.toString(), '_blank');
+    if (!popup) {
+      addToast('warning', 'Popup Blocked', `Allow popups, then open ${winnerGame.title} manually so players can join.`);
+      return;
     }
-    setTheaterGame(winnerGame);
-    addToast('success', 'Winner Launched!', `Launching ${winnerGame.title} for the party! 🎮`);
+
+    addToast('success', 'Winner Launched!', `Opening ${winnerGame.title} — set it up there, players will join automatically 🎮`);
+
+    const expectedOrigin = new URL(winnerGame.url).origin;
+    let settled = false;
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== expectedOrigin) return;
+      if (event.data?.type !== 'GAMEPOOLHUB_ROOM_CREATED') return;
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('message', onMessage);
+      if (partySession) {
+        relayRoomReady(partySession.roomCode, event.data.joinUrl);
+      }
+    };
+
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('message', onMessage);
+      addToast('info', 'Still Connecting…', `${winnerGame.title} may still be waking up — players can rejoin manually if it takes too long.`);
+    }, 20000);
+
+    window.addEventListener('message', onMessage);
   };
 
   // Feedback & Toasts
@@ -699,6 +722,14 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Candidate Games Picker — shown before a new party vote room opens */}
+      <PartyCandidatePickerModal
+        isOpen={isCandidatePickerOpen}
+        games={games}
+        onClose={() => setIsCandidatePickerOpen(false)}
+        onConfirm={handleConfirmCandidates}
+      />
 
       {/* Party QR Code Live Voting Station Modal */}
       <PartyQRCodeModal

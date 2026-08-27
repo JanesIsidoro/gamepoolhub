@@ -5,7 +5,7 @@ services:
     plan: free
     branch: main
     buildCommand: npm install && npm run build
-    startCommand: npm run preview
+    startCommand: npm run start
     healthCheckPath: /ping
     autoDeploy: true
     envVars:
