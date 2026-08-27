@@ -1,7 +1,7 @@
 services:
   - type: web
     name: game-pool
-    env: node
+    runtime: node
     plan: free
     branch: main
     buildCommand: npm install && npm run build
