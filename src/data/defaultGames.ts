@@ -217,6 +217,37 @@ export const INITIAL_GAMES: Game[] = [
       "Points decay the longer you take to answer, so don't stall even when you're sure.",
       'The host picks the subject and difficulty each round — watch the room screen before answering.'
     ]
+  },
+  {
+    id: 'battle-royale-2d',
+    title: 'Battle Royale 2D',
+    url: 'https://battle-royale-2d.onrender.com/',
+    category: 'Party & Battle',
+    genreTag: 'Battle Royale',
+    shortTagline: 'Scan in, grab your sword and be the last one standing as the zone closes in.',
+    description: 'A real-time multiplayer 2D battle royale for up to 40 players. The host screen shows the whole arena and a join QR code; everyone else plays from their phone. One sword strike knocks a player out, crossing swords pushes both fighters back, and the safe zone keeps shrinking. Matches run over several rounds, and the player with the most total kills wins, with tiebreaker rounds when first place is tied.',
+    tags: ['Battle Royale', 'Multiplayer', 'Party', 'QR Join', 'Real-Time'],
+    accentGradient: 'from-rose-500/20 via-pink-500/10 to-transparent',
+    cardGradient: 'from-rose-900/40 via-rose-950/20 to-black',
+    accentBorder: 'border-rose-500/30',
+    accentBorderHover: 'hover:border-rose-400',
+    accentBg: 'bg-rose-500/15',
+    accentText: 'text-rose-400',
+    accentLine: 'bg-rose-500',
+    buttonBg: 'bg-rose-600 hover:bg-rose-500 text-white',
+    glowClass: 'hover:shadow-[0_0_30px_rgba(244,63,94,0.25)]',
+    iconName: 'Shield',
+    badge: 'Party Brawler',
+    rating: 4.8,
+    ratingCount: 64,
+    upvotes: 150,
+    downvotes: 6,
+    playersCount: 'Multiplayer Party (up to 40)',
+    controlsSummary: 'Phone: joystick to move, button to swing your sword',
+    tips: [
+      'One hit eliminates, so time your swing: crossing swords pushes both fighters back and delays your next strike.',
+      'Kills add up across rounds, so stay inside the safe zone and keep fighting even after a bad round.'
+    ]
   }
 ];
 
@@ -229,6 +260,7 @@ export const CATEGORIES = [
   'Party & Reflex',
   'Geo & Trivia',
   'Simulation & Custom',
-  'Tech & Quiz'
+  'Tech & Quiz',
+  'Party & Battle'
 ] as const;
 
