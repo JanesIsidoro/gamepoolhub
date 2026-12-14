@@ -15,6 +15,7 @@ import {
   Car,
   Globe,
   Timer,
+  Crosshair,
   LucideIcon
 } from 'lucide-react';
 
@@ -34,6 +35,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Car,
   Globe,
   Timer,
+  Crosshair,
 };
 
 interface GameIconProps {
