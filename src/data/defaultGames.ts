@@ -248,6 +248,37 @@ export const INITIAL_GAMES: Game[] = [
       'One hit eliminates, so time your swing: crossing swords pushes both fighters back and delays your next strike.',
       'Kills add up across rounds, so stay inside the safe zone and keep fighting even after a bad round.'
     ]
+  },
+  {
+    id: 'gunner-royalle',
+    title: 'Gunner Royalle',
+    url: 'https://gunner-royalle.onrender.com/',
+    category: 'Party & Battle',
+    genreTag: 'Battle Royale',
+    shortTagline: 'Scan in, grab a rifle and scavenge ammo crates to be the last one standing.',
+    description: 'A real-time multiplayer 2D shooter battle royale for up to 40 players. The host screen shows the whole arena and a join QR code; everyone else plays from their phone. Everyone carries the same rifle and one shot knocks a player out, but ammo is scarce: the only way to reload is to walk over the ammo crates scattered across the map. The safe zone keeps shrinking, matches run over several rounds, and the player with the most total kills wins, with tiebreaker rounds when first place is tied.',
+    tags: ['Battle Royale', 'Shooter', 'Multiplayer', 'Party', 'QR Join', 'Real-Time'],
+    accentGradient: 'from-orange-500/20 via-amber-500/10 to-transparent',
+    cardGradient: 'from-orange-900/40 via-orange-950/20 to-black',
+    accentBorder: 'border-orange-500/30',
+    accentBorderHover: 'hover:border-orange-400',
+    accentBg: 'bg-orange-500/15',
+    accentText: 'text-orange-400',
+    accentLine: 'bg-orange-500',
+    buttonBg: 'bg-orange-600 hover:bg-orange-500 text-white',
+    glowClass: 'hover:shadow-[0_0_30px_rgba(249,115,22,0.25)]',
+    iconName: 'Crosshair',
+    badge: 'Party Shooter',
+    rating: 4.8,
+    ratingCount: 0,
+    upvotes: 0,
+    downvotes: 0,
+    playersCount: 'Multiplayer Party (up to 40)',
+    controlsSummary: 'Phone: joystick to move and aim, button to shoot',
+    tips: [
+      'You aim where you walk, so step toward your target before pulling the trigger.',
+      'Every bullet counts: keep an eye on your ammo and route through the ammo crates before the zone closes.'
+    ]
   }
 ];
 
