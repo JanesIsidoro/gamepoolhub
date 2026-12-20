@@ -279,6 +279,37 @@ export const INITIAL_GAMES: Game[] = [
       'You aim where you walk, so step toward your target before pulling the trigger.',
       'Every bullet counts: keep an eye on your ammo and route through the ammo crates before the zone closes.'
     ]
+  },
+  {
+    id: 'pangoarcher',
+    title: 'PangoArcher',
+    url: 'https://pangoarcher.pangoarcher-signal.workers.dev/',
+    category: 'Party & Battle',
+    genreTag: 'Battle Royale',
+    shortTagline: 'Scan in, draw your bow and be the last archer standing as the arena edge closes in.',
+    description: 'A real-time top-down bow-and-arrow arena for 2–24 players, each on their own phone in landscape. Open /host on a laptop or TV for a spectator screen with the join QR code, or host from a phone and play too. Arrows only fire at full charge and one hit knocks a player out; a shield blocks them but drains and can break, and the circular edge keeps closing in. A game is three rounds plus tiebreaks, then a podium, and players can warm up or practice on targets while they wait for the host.',
+    tags: ['Battle Royale', 'Archery', 'Multiplayer', 'Party', 'QR Join', 'Real-Time'],
+    accentGradient: 'from-lime-500/20 via-green-500/10 to-transparent',
+    cardGradient: 'from-lime-900/40 via-lime-950/20 to-black',
+    accentBorder: 'border-lime-500/30',
+    accentBorderHover: 'hover:border-lime-400',
+    accentBg: 'bg-lime-500/15',
+    accentText: 'text-lime-400',
+    accentLine: 'bg-lime-500',
+    buttonBg: 'bg-lime-500 hover:bg-lime-400 text-black',
+    glowClass: 'hover:shadow-[0_0_30px_rgba(132,204,22,0.25)]',
+    iconName: 'Target',
+    badge: 'Party Archery',
+    rating: 4.8,
+    ratingCount: 0,
+    upvotes: 0,
+    downvotes: 0,
+    playersCount: 'Multiplayer Party (2–24)',
+    controlsSummary: 'Phone (landscape): left half to move, right half to aim and charge, button to shield · Desktop: WASD, mouse, Space',
+    tips: [
+      'Arrows only fire at full charge, so start drawing before your target steps into range.',
+      'Your shield drains while held and can break; raise it for incoming arrows, not the whole round.'
+    ]
   }
 ];
 
