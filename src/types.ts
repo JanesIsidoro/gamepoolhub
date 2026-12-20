@@ -13,6 +13,8 @@ export interface Game {
   id: string;
   title: string;
   url: string;
+  /** Where players' phones should go, when it differs from `url` (e.g. `url` is a TV host screen). */
+  playerUrl?: string;
   category: string;
   genreTag?: string;
   description: string;

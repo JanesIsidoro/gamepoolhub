@@ -277,7 +277,7 @@ export const PartyVoterView: React.FC<PartyVoterViewProps> = ({
             </p>
             {navigateFallbackVisible && (
               <a
-                href={winnerGame.url}
+                href={winnerGame.playerUrl ?? winnerGame.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 mt-2 px-4 py-2 rounded-xl bg-amber-400 text-black text-xs font-black uppercase tracking-wider"
